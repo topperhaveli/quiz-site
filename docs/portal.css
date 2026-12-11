@@ -178,7 +178,11 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 @media(min-width:1024px){.herol{max-width:700px}.hchips{max-width:340px;justify-content:flex-end;margin-bottom:6px}}
 
 .nrow .btn.sm{padding:7px 12px;font-size:12px;min-height:0;white-space:nowrap}.nrow{flex-wrap:wrap}.nchips{flex-wrap:wrap;gap:8px}.nchips .chipbtn{text-decoration:none;display:inline-block}
-@media(max-width:640px){.nrow .nm{flex-basis:calc(100% - 120px)}}
+@media(max-width:640px){.nrow .nm{flex-basis:calc(100% - 120px)}
+ .nchips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
+ .nchips::-webkit-scrollbar{display:none}
+ .nchips .chipbtn{flex:0 0 auto}
+ .nrow .btn.sm{min-height:38px;padding:9px 12px}}
 
 #app [id]{scroll-margin-top:84px}.wrap{scroll-padding-top:84px}
 @media(max-width:1023px){.wrap{padding-bottom:120px}}
