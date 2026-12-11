@@ -107,9 +107,10 @@ async function importLegacy(){if(localStorage.getItem('portal_imported_v1'))retu
 function nav(active){document.getElementById('navbar').classList.remove('hidden');
   document.body.classList.add('authed');document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('on',a.dataset.nav===active));
   document.getElementById('logoutBtn').classList.remove('hidden');}
-let navSeq=0,appTok=0;
-function setApp(html){if(appTok!==navSeq)return;app.innerHTML=html;}
-const run=(fn,...a)=>{appTok=++navSeq;return fn(...a);};
+let navSeq=0;
+function setApp(html){app.innerHTML=html;}
+function appPainter(){const t=++navSeq;return h=>{if(t===navSeq)app.innerHTML=h;};}
+const run=(fn,...a)=>fn(...a);
 function renumberNotes(list){const groups={};
   list.forEach(n=>{if(n.kind!=='chapter')return;const g=n.subject_slug||'law';(groups[g]=groups[g]||[]).push(n);});
   Object.values(groups).forEach(gn=>{gn.sort((a,b)=>(a.sort||0)-(b.sort||0));gn.forEach((n,i)=>{n.dtitle=String(n.title||'').replace(/^Ch\s*\d+[A-Z]?\s*-\s*/,'Ch '+(i+1)+' - ');});});}
@@ -126,21 +127,23 @@ async function openNote(id,dl){const n=(S.notes||[]).find(x=>x.id==id);if(!n)ret
 function bindNotes(root){root.querySelectorAll('.nopen').forEach(b=>b.onclick=e=>{e.stopPropagation();openNote(b.dataset.id);});
   root.querySelectorAll('.ndl').forEach(b=>b.onclick=e=>{e.stopPropagation();openNote(b.dataset.id,true);});
   root.querySelectorAll('.nflip').forEach(b=>b.onclick=async e=>{e.stopPropagation();const n=S.notes.find(x=>x.id==b.dataset.id);const{error}=await sb.from('notes').update({is_free:!n.is_free}).eq('id',n.id);if(error){alert(error.message);return;}n.is_free=!n.is_free;const row=b.closest('.nrow');row.outerHTML=noteRow(n);bindNotes(document.getElementById('nlist')||app);});}
-async function vNotes(slug){nav('notes');setApp('<div class="card center muted">Notes load ho rahe hain…</div>');
+async function vNotes(slug){
+  const P=appPainter();nav('notes');P('<div class="card center muted">Notes load ho rahe hain…</div>');
   await fetchSubjects();const all=await fetchNotes();
   const groups=[...(S.subjects||[]).filter(s=>all.some(n=>n.subject_slug===s.slug)).map(s=>({slug:s.slug,name:s.name})),{slug:'law',name:'Business Law'},{slug:'books',name:'Full Books'}];
   const gOf=n=>n.kind==='volume'&&!n.subject_slug?'books':(n.subject_slug||'law');
   const cur=slug&&groups.some(g=>g.slug===slug)?slug:'all';
   const list=all.filter(n=>cur==='all'||gOf(n)===cur||(cur!=='books'&&n.kind==='volume'&&n.subject_slug===cur));
   const nf=all.filter(n=>n.is_free).length;
-  setApp(`<div class="crumb"><a href="#/home">Dashboard</a> &rsaquo; Study Notes</div><h1 class="h1 sm">Study Notes</h1><p class="lead">Study notes (PDF), chapter-wise and as full volumes. ${nf} free, rest for paid students.</p>
+  P(`<div class="crumb"><a href="#/home">Dashboard</a> &rsaquo; Study Notes</div><h1 class="h1 sm">Study Notes</h1><p class="lead">Study notes (PDF), chapter-wise and as full volumes. ${nf} free, rest for paid students.</p>
   <div class="row nchips"><a class="chipbtn ${cur==='all'?'on':''}" href="#/notes">All (${all.length})</a>${groups.map(g=>`<a class="chipbtn ${cur===g.slug?'on':''}" href="#/notes/${g.slug}">${esc(g.name)}</a>`).join('')}</div>
   <div id="nlist" class="mt">${list.map(noteRow).join('')||'<div class="empty">Is section me abhi notes nahi hain.</div>'}</div>`);
   bindNotes(document.getElementById('nlist'));}
 const subjName=slug=>((S.subjects||[]).find(s=>s.slug===slug)||{}).name||slug;
 
-function vLogin(){document.body.classList.remove('authed');document.getElementById('navbar').classList.add('hidden');document.getElementById('logoutBtn').classList.add('hidden');document.getElementById('userBadge').innerHTML='';
-  setApp(`<div class="card center"><h2>Topper Haveli</h2><p class="muted">Login for your personal dashboard, saved progress on every phone, and full question banks.</p></div>
+function vLogin(){
+  const P=appPainter();document.body.classList.remove('authed');document.getElementById('navbar').classList.add('hidden');document.getElementById('logoutBtn').classList.add('hidden');document.getElementById('userBadge').innerHTML='';
+  P(`<div class="card center"><h2>Topper Haveli</h2><p class="muted">Login for your personal dashboard, saved progress on every phone, and full question banks.</p></div>
   <div class="card"><div class="row"><button class="chipbtn on" id="tabIn" type="button">Login</button><button class="chipbtn" id="tabUp" type="button">New account</button></div>
   <div id="nameRow" class="hidden"><label>Your name</label><input id="fName" autocomplete="name"></div>
   <label>Email</label><input id="fEmail" type="email" autocomplete="email">
@@ -235,13 +238,15 @@ const COURSES=[
  {id:'india-gk',name:'India GK',icon:'book',slugs:['general-knowledge','general-science']},
  {id:'language',name:'Language',icon:'book',slugs:['hindi','english']}];
 const courseSubjects=c=>c.slugs.map(sl=>(S.subjects||[]).find(x=>x.slug===sl)).filter(Boolean);
-async function vCourse(id){nav('home');await fetchSubjects();const c=COURSES.find(x=>x.id===id);
+async function vCourse(id){
+  const P=appPainter();nav('home');await fetchSubjects();const c=COURSES.find(x=>x.id===id);
   if(!c){location.hash='#/home';return;}
   const st=await loadStats().catch(()=>lastStats()||{per:{},failed:true});const subs=courseSubjects(c);
-  setApp(`<div class="crumb"><a href="#/home">Dashboard</a> &rsaquo; Courses &rsaquo; ${esc(c.name)}</div><h1 class="h1 sm">${esc(c.name)}</h1>
+  P(`<div class="crumb"><a href="#/home">Dashboard</a> &rsaquo; Courses &rsaquo; ${esc(c.name)}</div><h1 class="h1 sm">${esc(c.name)}</h1>
   <div>${subs.map(s=>{const p=(st.per||{})[s.slug];const full=hasFull(s.slug);return `<a class="srow" style="text-decoration:none;color:inherit" href="#/subject/${s.slug}"><span class="itile t-acc">${svg('file')}</span><div class="nm"><b>${esc(s.name)}</b><span class="sub">${p?p.n+' solved &middot; '+Math.round(100*p.c/p.n)+'% accuracy':(full?'Full bank':'Free preview: '+s.free_question_count+' Q')}</span></div><span class="tpill ${full?'t-acc':'t-good'}">${full?'FULL':'FREE PREVIEW'}</span><span class="go">&rsaquo;</span></a>`;}).join('')}</div>
   <a class="btn block mt" href="#/notes">Study Notes</a><a class="btn block mt" href="#/home">Back to dashboard</a>`);}
-async function vHome(){nav('home');
+async function vHome(){
+  const P=appPainter();nav('home');
   const paid=isPaid();
   const note=localStorage.getItem('portal_import_note');if(note)localStorage.removeItem('portal_import_note');
   const omP=sb.from('mock_attempts').select('id,subject_slug,started_at,state,config').eq('user_id',S.session.user.id).eq('status','in_progress').order('started_at',{ascending:false}).limit(1);
@@ -276,7 +281,7 @@ async function vHome(){nav('home');
   }catch(e){}
   const mr=masteryRows(st,4);
   const mockTo=lastSubj?'#/mocksetup/'+lastSubj.slug:((S.subjects||[])[0]?'#/mocksetup/'+S.subjects[0].slug:'#/home');
-  setApp(`${st.failed?'<div class="notice">Progress abhi load nahi ho paaya (network). Aapka saved progress safe hai. <button class="btn" data-retry="1">Retry</button></div>':''}${note?`<div class="notice ok">${esc(note)}</div>`:''}${annHtml}
+  P(`${st.failed?'<div class="notice">Progress abhi load nahi ho paaya (network). Aapka saved progress safe hai. <button class="btn" data-retry="1">Retry</button></div>':''}${note?`<div class="notice ok">${esc(note)}</div>`:''}${annHtml}
   <div class="hero"><div class="herol"><span class="semi">${svg('grad')} TOPPER HAVELI &middot; JVVNL JA</span>
    <h1 class="h1">Welcome back${nm?', '+esc(nm):''}!</h1>
    <p class="lead">${st.totalA?`You have solved <b>${st.totalA} questions</b> at <b>${st.acc}% accuracy</b>${st.streak?` and you are on a <b>${st.streak}-day</b> streak`:''}.`:'Solve your first question today and start your <b>study streak</b>.'}</p></div>
@@ -293,11 +298,12 @@ async function vHome(){nav('home');
   fetchNotes().then(all=>{const box=document.getElementById('notesHome');if(!box||!all.length)return;const pick=all.filter(n=>n.is_free).slice(0,3);
     box.innerHTML=`<div class="sechead"><h2 class="h2s">${svg('book','o')} Study Notes</h2><a class="sub" href="#/notes">View all ${all.length} &rsaquo;</a></div>${pick.map(noteRow).join('')}`;bindNotes(box);}).catch(()=>{});}
 
-async function vSubject(slug){nav('home');await fetchSubjects();
-  let qs,allN;try{[qs,allN]=await Promise.all([fetchQuestionCounts(slug),fetchNotes().catch(()=>[])]);}catch(e){if(isStale(e)){route();return;}setApp(retryCard('Subject abhi load nahi ho paaya. Dobara try karein.'));return;}if(S.session&&qs.length)setTimeout(()=>{fetchQuestions(slug).catch(()=>{});},0);const nP=qs.filter(isPYQ).length,nM=qs.length-nP;const paid=hasFull(slug);
+async function vSubject(slug){
+  const P=appPainter();nav('home');await fetchSubjects();
+  let qs,allN;try{[qs,allN]=await Promise.all([fetchQuestionCounts(slug),fetchNotes().catch(()=>[])]);}catch(e){if(isStale(e)){route();return;}P(retryCard('Subject abhi load nahi ho paaya. Dobara try karein.'));return;}if(S.session&&qs.length)setTimeout(()=>{fetchQuestions(slug).catch(()=>{});},0);const nP=qs.filter(isPYQ).length,nM=qs.length-nP;const paid=hasFull(slug);
   const nN=allN.filter(n=>n.subject_slug===slug).length;
   const card=(ic,t,sub,cnt,href,btn,dis)=>`<div class="card pad scrd ${dis?'dis':''}"><span class="itile t-acc">${svg(ic)}</span><h3 class="h3">${t}</h3><p class="sub">${sub}</p>${cnt?`<div class="cnt">${cnt}<small> questions</small></div>`:''}${dis?`<span class="btn" aria-disabled="true">${btn}</span>`:`<a class="btn primary" href="${href}">${btn} ${svg('arrow')}</a>`}</div>`;
-  setApp(`<div class="crumb"><a href="#/home">Dashboard</a> &rsaquo; ${esc(subjName(slug))}</div><h1 class="h1 sm">${esc(subjName(slug))}</h1><p class="lead">Choose how you want to study. MCQ, previous-year questions and notes are kept separate.</p>
+  P(`<div class="crumb"><a href="#/home">Dashboard</a> &rsaquo; ${esc(subjName(slug))}</div><h1 class="h1 sm">${esc(subjName(slug))}</h1><p class="lead">Choose how you want to study. MCQ, previous-year questions and notes are kept separate.</p>
   <div class="trio">
    ${card('list','MCQ Practice','Topic-wise practice questions with explanations.',nM,'#/practice/'+slug+'/Practice',nM?'Start MCQs':(paid?'MCQs abhi add nahi hue':'Not in your plan'),!nM)}
    ${card('file','Previous Year Questions','Real exam questions from 2018 onwards.',nP,'#/practice/'+slug+'/PYQ',nP?'Start PYQs':(paid?'PYQs abhi add nahi hue':'Not in your plan'),!nP)}
@@ -305,11 +311,12 @@ async function vSubject(slug){nav('home');await fetchSubjects();
    ${card('clock','Mock Test',paid?'Timed test, choose your size.':'1 free timed mock for this subject.',null,'#/mocksetup/'+slug,'Start Mock')}
   </div>`);}
 
-async function vPractice(slug,initSrc){nav('home');
-  setApp('<div class="card center muted">Questions load ho rahe hain…</div>');
-  let qs0,atts;try{[qs0,atts]=await Promise.all([fetchQuestions(slug),fetchAttempts()]);}catch(e){if(isStale(e)){route();return;}setApp(retryCard('Questions ya saved answers load nahi ho paaye. Aapka progress safe hai, dobara try karein.'));return;}const qs=qs0.some(q=>Number.isFinite(q.chapter_rank))?qs0.map((q,i)=>[q,i]).sort((a,b)=>((Number.isFinite(a[0].chapter_rank)?a[0].chapter_rank:1e9)-(Number.isFinite(b[0].chapter_rank)?b[0].chapter_rank:1e9))||(a[1]-b[1])).map(x=>x[0]):qs0;
+async function vPractice(slug,initSrc){
+  const P=appPainter();nav('home');
+  P('<div class="card center muted">Questions load ho rahe hain…</div>');
+  let qs0,atts;try{[qs0,atts]=await Promise.all([fetchQuestions(slug),fetchAttempts()]);}catch(e){if(isStale(e)){route();return;}P(retryCard('Questions ya saved answers load nahi ho paaye. Aapka progress safe hai, dobara try karein.'));return;}const qs=qs0.some(q=>Number.isFinite(q.chapter_rank))?qs0.map((q,i)=>[q,i]).sort((a,b)=>((Number.isFinite(a[0].chapter_rank)?a[0].chapter_rank:1e9)-(Number.isFinite(b[0].chapter_rank)?b[0].chapter_rank:1e9))||(a[1]-b[1])).map(x=>x[0]):qs0;
   const amap={};atts.forEach(a=>amap[a.question_id]=a);
-  if(!qs.length){setApp('<div class="card center"><h3>No access</h3><p class="muted">Is subject ke questions abhi locked hain.</p><a class="btn block" href="#/home">Back</a></div>');return;}
+  if(!qs.length){P('<div class="card center"><h3>No access</h3><p class="muted">Is subject ke questions abhi locked hain.</p><a class="btn block" href="#/home">Back</a></div>');return;}
   const sources=[...new Set(qs.map(qType))];
   let idx=0,filter='all',src=(initSrc&&sources.includes(initSrc))?initSrc:'all';
   const chRank={};qs.forEach(q=>{if(q.chapter&&Number.isFinite(q.chapter_rank)&&!(chRank[q.chapter]<=q.chapter_rank))chRank[q.chapter]=q.chapter_rank;});const chapters=[...new Set(qs.map(q=>q.chapter).filter(Boolean))].sort((a,b)=>((chRank[a]??1e9)-(chRank[b]??1e9)));const hasUntagged=chapters.length>0&&qs.some(q=>!q.chapter);
@@ -323,12 +330,12 @@ async function vPractice(slug,initSrc){nav('home');
     const chCount=c=>qs.filter(q=>(src==='all'||qType(q)===src)&&(c==='__none'?!q.chapter:q.chapter===c)).length;
     const chSel=chapters.length?`<div class="row mt"><select id="fCh" aria-label="Chapter"><option value="all">All chapters</option>${chapters.filter(c=>chCount(c)>0||c===ch).map(c=>`<option ${c===ch?'selected':''} value="${esc(c)}">${esc(c)} (${chCount(c)})</option>`).join('')}${hasUntagged&&chCount('__none')>0?`<option ${ch==='__none'?'selected':''} value="__none">Chapter not tagged (${chCount('__none')})</option>`:''}</select></div>`:`<p class="muted small chnote">Chapter-wise selection abhi is subject ke liye available nahi hai (chapter tags nahi mile).</p>`;
     const srcOpts=['<option value="all">All questions</option>'].concat(sources.map(s=>`<option ${s===src?'selected':''} value="${esc(s)}">${esc(s)}</option>`)).join('');
-    if(!q){setApp(`<div class="card"><div class="row"><a class="chipbtn" href="#/subject/${slug}">&lsaquo; Back</a></div>
+    if(!q){P(`<div class="card"><div class="row"><a class="chipbtn" href="#/subject/${slug}">&lsaquo; Back</a></div>
       <div class="row mt"><select id="fSrc">${srcOpts}</select></div>${chSel}
       <div class="row mt">${['all','unanswered','wrong','correct'].map(f=>`<button class="chipbtn ${f===filter?'on':''}" data-f="${f}" type="button">${f}</button>`).join('')}</div>
       <p class="center muted mt">Is filter me koi question nahi.</p></div>`);wire(list);return;}
     const a=amap[q.id],done=a!==undefined;
-    setApp(`<div class="card"><div class="row"><a class="chipbtn" href="#/subject/${slug}">&lsaquo; Back</a><span class="muted">${idx+1} / ${list.length}</span><span class="sp"></span><span class="muted">${esc(subjName(slug))}</span></div>
+    P(`<div class="card"><div class="row"><a class="chipbtn" href="#/subject/${slug}">&lsaquo; Back</a><span class="muted">${idx+1} / ${list.length}</span><span class="sp"></span><span class="muted">${esc(subjName(slug))}</span></div>
     <div class="row mt"><select id="fSrc">${srcOpts}</select></div>${chSel}
     <div class="row mt">${['all','unanswered','wrong','correct'].map(f=>`<button class="chipbtn ${f===filter?'on':''}" data-f="${f}" type="button">${f}</button>`).join('')}</div></div>
     <div class="card"><p><span class="badge ${isPYQ(q)?'paid':'free'}">${esc(qLabel(q))}</span>${chapters.length?`<span class="chap" id="qChapter">${q.chapter?'Chapter: '+esc(q.chapter):'Chapter: not tagged'}</span>`:''}</p><p class="qtext">${esc(q.question)}</p>
@@ -348,14 +355,15 @@ async function vPractice(slug,initSrc){nav('home');
     document.getElementById('nextB').onclick=()=>{if(idx<list.length-1){idx++;render();}};}}
   render();}
 
-async function vMockSetup(slug){nav('home');await fetchSubjects();
+async function vMockSetup(slug){
+  const P=appPainter();nav('home');await fetchSubjects();
   const paid=hasFull(slug);
   const{count}=await sb.from('mock_attempts').select('id',{count:'exact',head:true}).eq('user_id',S.session.user.id).eq('subject_slug',slug);
   const freeLeft=S.config.free_mock_per_subject?(count<1):false;
-  if(!paid&&!freeLeft){setApp(`<div class="card center"><h3>Free mock used</h3><p class="muted">${esc(subjName(slug))} ka free mock ho chuka. Paid me unlimited mocks milte hain.</p><a class="btn block" href="#/subject/${slug}">Back</a></div>`);return;}
-  let qs;try{qs=await fetchQuestions(slug);}catch(e){if(isStale(e)){route();return;}setApp(retryCard('Questions abhi load nahi ho paaye. Dobara try karein.'));return;}
+  if(!paid&&!freeLeft){P(`<div class="card center"><h3>Free mock used</h3><p class="muted">${esc(subjName(slug))} ka free mock ho chuka. Paid me unlimited mocks milte hain.</p><a class="btn block" href="#/subject/${slug}">Back</a></div>`);return;}
+  let qs;try{qs=await fetchQuestions(slug);}catch(e){if(isStale(e)){route();return;}P(retryCard('Questions abhi load nahi ho paaye. Dobara try karein.'));return;}
   const maxN=qs.length;
-  setApp(`<div class="card"><h2>Mock - ${esc(subjName(slug))}</h2>
+  P(`<div class="card"><h2>Mock - ${esc(subjName(slug))}</h2>
   <p class="muted">${paid?'Paid: apni pasand ka size.':`FREE mock: ${Math.min(25,maxN)} questions, ${Math.min(25,maxN)} minutes.`} Available: ${maxN} questions.</p>
   ${paid?`<label>Questions</label><select id="mCount">${[25,50,100].filter(n=>n<=maxN).map(n=>`<option value="${n}">${n} questions (${n} min)</option>`).join('')}</select>`:''}
   <button class="btn primary block" id="startM" type="button">Start mock</button>
@@ -371,15 +379,16 @@ async function vMockSetup(slug){nav('home');await fetchSubjects();
     location.hash='#/mockrun/'+data.id;};}
 
 let mockTimer=null;
-async function vMockRun(id){nav('home');
+async function vMockRun(id){
+  const P=appPainter();nav('home');
   const{data:m,error}=await sb.from('mock_attempts').select('*').eq('id',id).eq('user_id',S.session.user.id).single();
-  if(error||!m){setApp('<div class="card center muted">Mock nahi mila.</div>');return;}
+  if(error||!m){P('<div class="card center muted">Mock nahi mila.</div>');return;}
   const ids=m.config.question_ids;
   const{data:qs}=await sb.from('questions').select('*').in('id',ids);
   const byId={};(qs||[]).forEach(q=>byId[q.id]=q);
   const list=ids.map(i=>byId[i]).filter(Boolean);
   if(m.status==='completed'){renderResult(m,list);return;}
-  if(list.length<ids.length){setApp(`<div class="card center"><h2>Access change hua hai</h2><p class="muted">Is mock ke ${ids.length} me se ${ids.length-list.length} questions abhi tumhare plan me khule nahi hain, isliye mock ko chhota karke nahi chalaya ja raha. Tumhara progress save hai. Plan wapas active hone par ye mock wahin se chalega.</p><a class="btn block" href="#/home">Home</a></div>`);return;}
+  if(list.length<ids.length){P(`<div class="card center"><h2>Access change hua hai</h2><p class="muted">Is mock ke ${ids.length} me se ${ids.length-list.length} questions abhi tumhare plan me khule nahi hain, isliye mock ko chhota karke nahi chalaya ja raha. Tumhara progress save hai. Plan wapas active hone par ye mock wahin se chalega.</p><a class="btn block" href="#/home">Home</a></div>`);return;}
   let st=m.state||{answers:{},idx:0,ends_at:Date.now()+list.length*60*1000};
   st.answers=st.answers||{};st.idx=st.idx||0;
   if(!st.ends_at){st.ends_at=Date.now()+list.length*60*1000;}
@@ -388,10 +397,10 @@ async function vMockRun(id){nav('home');
     const t=document.getElementById('mTimer');
     if(t){const mm=Math.floor(left/60000),ss=Math.floor(left%60000/1000);t.textContent=mm+':'+String(ss).padStart(2,'0');t.classList.toggle('low',left<120000);}
     if(left<=0){finish();}}
-  function render(){const q=list[st.idx];if(!q){setApp('<div class="card center muted">Questions load nahi hue.</div>');return;}
+  function render(){const q=list[st.idx];if(!q){P('<div class="card center muted">Questions load nahi hue.</div>');return;}
     const sel=st.answers[q.id];
     const answered=Object.keys(st.answers).length;
-    setApp(`<div class="card"><div class="row"><span class="muted">Mock · ${esc(subjName(m.subject_slug))}</span><span class="sp"></span><span class="timer" id="mTimer"></span></div>
+    P(`<div class="card"><div class="row"><span class="muted">Mock · ${esc(subjName(m.subject_slug))}</span><span class="sp"></span><span class="timer" id="mTimer"></span></div>
     <div class="row mt"><span class="muted">Q ${st.idx+1} / ${list.length} · answered ${answered}</span></div></div>
     <div class="card"><p><span class="badge ${isPYQ(q)?'paid':'free'}">${esc(qLabel(q))}</span></p><p class="qtext">${esc(q.question)}</p>
     ${q.options.map((o,i)=>`<button class="opt ${sel===i?'sel':''}" data-i="${i}" type="button">${String.fromCharCode(65+i)}. ${esc(o)}</button>`).join('')}
@@ -424,26 +433,28 @@ async function vMockRun(id){nav('home');
       if(!mockTimer&&st.ends_at>Date.now())mockTimer=setInterval(tick,1000);
       alert('Result save nahi hua (network/server). Internet check karke dobara Submit dabao - tumhare answers safe hain.');}}
   function renderResult(mm){const pct=mm.total?Math.round(100*mm.score/mm.total):0;
-    setApp(`<div class="card center"><div class="lbl">Mock result</div><h2 style="font-size:40px;margin:6px 0">${pct}%</h2><p class="muted">${pct>=75?'Bahut badhiya!':pct>=50?'Achha prayas, aur practice karo.':'Weak topics dobara practice karo.'}</p><div class="pbar"><i class="${pct>=75?'g':pct<50?'r':''}" style="width:${pct}%"></i></div>
+    P(`<div class="card center"><div class="lbl">Mock result</div><h2 style="font-size:40px;margin:6px 0">${pct}%</h2><p class="muted">${pct>=75?'Bahut badhiya!':pct>=50?'Achha prayas, aur practice karo.':'Weak topics dobara practice karo.'}</p><div class="pbar"><i class="${pct>=75?'g':pct<50?'r':''}" style="width:${pct}%"></i></div>
     <div class="grid2 mt"><div class="stat"><b>${mm.score}/${mm.total}</b><span>Score</span></div><div class="stat"><b>${pct}%</b><span>Accuracy</span></div></div>
     <a class="btn block" href="#/mockreview/${mm.id}">Review answers</a><a class="btn block" href="#/dashboard">Dashboard</a><a class="btn block" href="#/home">Home</a></div>`);}
   if(mockTimer)clearInterval(mockTimer);
   mockTimer=setInterval(tick,1000);render();}
 
-async function vMockReview(id){nav('home');
+async function vMockReview(id){
+  const P=appPainter();nav('home');
   const{data:m}=await sb.from('mock_attempts').select('*').eq('id',id).eq('user_id',S.session.user.id).single();
-  if(!m){setApp('<div class="card center muted">Nahi mila.</div>');return;}
+  if(!m){P('<div class="card center muted">Nahi mila.</div>');return;}
   const{data:qs}=await sb.from('questions').select('*').in('id',m.config.question_ids);
   const byId={};(qs||[]).forEach(q=>byId[q.id]=q);
   const ans=(m.state&&m.state.answers)||{};
-  setApp(`<div class="card"><div class="row"><a class="chipbtn" href="#/dashboard">&lsaquo; Dashboard</a><span class="sp"></span><span class="muted">Score ${m.score}/${m.total}</span></div></div>`+
+  P(`<div class="card"><div class="row"><a class="chipbtn" href="#/dashboard">&lsaquo; Dashboard</a><span class="sp"></span><span class="muted">Score ${m.score}/${m.total}</span></div></div>`+
     m.config.question_ids.map((qid,n)=>{const q=byId[qid];if(!q)return'';const c=ans[qid];
     return `<div class="card"><p class="muted">Q${n+1} · ${esc(qLabel(q))}</p><p class="qtext">${esc(q.question)}</p>
     ${q.options.map((o,i)=>`<button class="opt ${i===q.answer?'right':''} ${c===i&&i!==q.answer?'wrong':''}" disabled type="button">${String.fromCharCode(65+i)}. ${esc(o)}</button>`).join('')}
     ${q.explanation?`<div class="expl">${md(q.explanation)}</div>`:''}</div>`;}).join(''));}
 
-async function vDashboard(){nav('dashboard');
-  setApp('<div class="card center muted">Dashboard load ho raha hai…</div>');
+async function vDashboard(){
+  const P=appPainter();nav('dashboard');
+  P('<div class="card center muted">Dashboard load ho raha hai…</div>');
   try{
   await withTimeout(fetchSubjects(),20000,'subjects');
   const atts=await withTimeout(fetchAttempts(),25000,'attempts');
@@ -467,18 +478,19 @@ async function vDashboard(){nav('dashboard');
     paidHtml=`<div class="card"><h3>Weak topics (paid)</h3>${weak.length?weak.map(w=>`<div class="row"><span style="flex:1">${esc(w.k)}</span><span class="badge ${w.pct<50?'warn':'free'}">${w.pct}%</span><span class="muted">${w.n} Q</span></div>`).join(''):'<p class="muted">Thodi aur practice karo, phir analysis dikhega.</p>'}</div>
     <div class="card"><h3>Rank (paid)</h3><div class="grid2">${rankHtml}<div class="stat"><b>${totalA}</b><span>Total answered</span></div></div></div>`;}
   const st=await withTimeout(loadStats(),25000,'stats');
-  setApp(`<div class="crumb">Dashboard &rsaquo; Analytics</div><h1 class="h1 sm">Analytics</h1>${analyticsBlock(st)}
+  P(`<div class="crumb">Dashboard &rsaquo; Analytics</div><h1 class="h1 sm">Analytics</h1>${analyticsBlock(st)}
   ${paidHtml}
   <div class="card pad"><h3 class="h3">Mock history</h3>${(mocks||[]).map(mk=>`<a class="row" style="min-height:44px;text-decoration:none;color:inherit" href="#/mockreview/${mk.id}"><span style="flex:1">${esc(subjName(mk.subject_slug))}</span><span class="muted">${(mk.completed_at||'').slice(0,10)}</span><span class="badge paid">${mk.score}/${mk.total} &rsaquo;</span></a>`).join('')||'<p class="muted">Koi mock nahi.</p>'}</div>
   ${!paid?'<div class="card center"><p class="muted">Paid me: weak-topic analysis, rank, unlimited mocks, saare questions.</p></div>':''}`);
-  }catch(e){console.warn(e);setApp('<div class="card center"><h3>Dashboard load nahi hua</h3><p class="muted">Network ya server slow hai. Dobara try karo.</p><button class="btn primary block" type="button" onclick="location.reload()">Retry</button></div>');}}
+  }catch(e){console.warn(e);P('<div class="card center"><h3>Dashboard load nahi hua</h3><p class="muted">Network ya server slow hai. Dobara try karo.</p><button class="btn primary block" type="button" onclick="location.reload()">Retry</button></div>');}}
 
-async function vDoubts(){nav('home');
-  setApp('<div class="card center muted">Doubts load ho rahe hain…</div>');
+async function vDoubts(){
+  const P=appPainter();nav('home');
+  P('<div class="card center muted">Doubts load ho rahe hain…</div>');
   const{data,error}=await sb.from('doubts').select('id,subject_slug,question_id,body,status,reply,replied_at,created_at').eq('user_id',S.session.user.id).order('created_at',{ascending:false}).limit(60);
-  if(error){setApp(`<div class="card center"><p class="muted">${esc(error.message)}</p><a class="btn block" href="#/home">Back</a></div>`);return;}
+  if(error){P(`<div class="card center"><p class="muted">${esc(error.message)}</p><a class="btn block" href="#/home">Back</a></div>`);return;}
   localStorage.setItem('th_doubt_seen',String(Date.now()));
-  setApp(`<div class="crumb">Home &rsaquo; Doubts</div><h1 class="h1 sm">My Doubts</h1>
+  P(`<div class="crumb">Home &rsaquo; Doubts</div><h1 class="h1 sm">My Doubts</h1>
   ${(data||[]).map(d=>`<div class="card"><p class="muted small">${esc(subjName(d.subject_slug))} · ${fmtAgo(d.created_at)}</p><p style="white-space:pre-wrap">${esc(d.body)}</p>
    ${d.reply?`<div class="expl"><b>Answer</b><br><span style="white-space:pre-wrap">${esc(d.reply)}</span></div>`:'<p class="muted small">Jawab ka intezar hai.</p>'}</div>`).join('')||'<div class="card center muted">Abhi koi doubt nahi. Practice me kisi question ke neeche "Doubt poochho" dabao.</div>'}
   <a class="btn block" href="#/home">Back</a>`);}
@@ -510,13 +522,14 @@ function barChart(seriesA,seriesB){
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${grid}${bars(seriesA,'#c2652a',0)}${bars(seriesB,'#e08850',bw/2)}${labels}</svg>
   <div class="row" style="gap:14px;justify-content:center"><span class="legend"><i style="background:#c2652a"></i>Signups</span><span class="legend"><i style="background:#e08850"></i>Answers</span></div>`;}
 
-async function vAdmin(openId){nav('admin');
-  if(!isAdmin()){setApp('<div class="card center muted">Admin only.</div>');return;}
-  setApp('<div class="card center muted">Admin dashboard load ho raha hai…</div>');
+async function vAdmin(openId){
+  const P=appPainter();nav('admin');
+  if(!isAdmin()){P('<div class="card center muted">Admin only.</div>');return;}
+  P('<div class="card center muted">Admin dashboard load ho raha hai…</div>');
   const[{data:ov,error:e1},{data:students,error:e2},{data:usage}]=await Promise.all([
     sb.rpc('admin_overview'),sb.rpc('admin_students'),sb.rpc('admin_subject_usage')]);
   await fetchSubjects();
-  if(e1||e2){setApp(`<div class="card center"><h3>Load nahi hua</h3><p class="muted">${esc((e1||e2).message)}</p></div>`);return;}
+  if(e1||e2){P(`<div class="card center"><h3>Load nahi hua</h3><p class="muted">${esc((e1||e2).message)}</p></div>`);return;}
   const defDays=S.config.paid_validity_days||120;
   let q='',filter='all',sel=new Set(),detailId=null;
   let ops={anns:[],doubts:[],hard:[],batches:[],members:[]};
@@ -563,7 +576,7 @@ async function vAdmin(openId){nav('admin');
 
   function render(){
     const list=filteredStudents();
-    setApp(`
+    P(`
     <div class="card"><div class="row"><h2 style="flex:1">Admin Dashboard</h2><button class="chipbtn" id="aRefresh" type="button">Refresh</button></div><p class="muted">${ov.total} students · ${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short'})}</p></div>
     <div class="statgrid">
       ${statCard(ov.total,'Students','+'+(ov.signups[ov.signups.length-1]||{n:0}).n+' aaj')}
@@ -621,7 +634,7 @@ async function vAdmin(openId){nav('admin');
   }
 
   function wire(){
-    document.getElementById('aRefresh').onclick=async()=>{setApp('<div class="card center muted">Refreshing…</div>');await refreshStudents();await loadOps();render();};
+    document.getElementById('aRefresh').onclick=async()=>{P('<div class="card center muted">Refreshing…</div>');await refreshStudents();await loadOps();render();};
     document.getElementById('bAdd').onclick=async()=>{const m=document.getElementById('bMsg');const name=document.getElementById('bName').value.trim();if(!name){m.textContent='Naam likho.';return;}
       const subjects=[...document.querySelectorAll('[data-bsub]')].filter(c=>c.checked).map(c=>c.dataset.bsub);
       const{error}=await sb.from('batches').insert({name,subjects});if(error){m.textContent=error.message;return;}await loadOps();render();};
@@ -670,16 +683,16 @@ async function vAdmin(openId){nav('admin');
     const{data:o2}=await sb.rpc('admin_overview');if(o2)Object.assign(ov,o2);}
 
   async function renderDetail(){
-    setApp('<div class="card center muted">Student details load ho rahe hain…</div>');
+    P('<div class="card center muted">Student details load ho rahe hain…</div>');
     const{data:d,error}=await sb.rpc('admin_student_detail',{p_id:detailId});
-    if(error||!d||!d.profile){setApp('<div class="card center"><p class="muted">Load nahi hua.</p><button class="btn block" id="backB">Back</button></div>');document.getElementById('backB').onclick=render;return;}
+    if(error||!d||!d.profile){P('<div class="card center"><p class="muted">Load nahi hua.</p><button class="btn block" id="backB">Back</button></div>');document.getElementById('backB').onclick=render;return;}
     const{data:accRow}=await sb.from('student_access').select('subjects').eq('user_id',detailId).maybeSingle();
     const granted=new Set((accRow&&accRow.subjects)||[]);
     const{data:scRow}=await sb.from('profiles').select('access_scope').eq('id',detailId).maybeSingle();const scopeNow=(scRow&&scRow.access_scope)||'all';
     const accTokens=[['Rajasthan',[['rajasthan-gk','Rajasthan GK'],['rajasthan-geography','Rajasthan Geography'],['rajasthan-history','Rajasthan History'],['rajasthan-art-culture','Rajasthan Art & Culture']]],['Subjects',(S.subjects||[]).filter(x=>!/^rajasthan-/.test(x.slug)).map(x=>[x.slug,x.name])],['Notes',[['notes','All Study Notes (PDFs)']]]];
     const u=d.profile,acc=d.answers?Math.round(100*d.correct/d.answers):0;
     const nm=s=>subjName(s);
-    setApp(`
+    P(`
     <div class="card"><div class="row"><button class="chipbtn" id="backB" type="button">&lsaquo; Back</button><span class="sp"></span></div>
       <div class="row" style="gap:12px;align-items:center">${avatar(u.display_name,u.email)}<h2 style="margin:0">${esc(u.display_name||'(naam nahi)')}</h2></div>
       <p class="muted">${esc(u.email||'')}<br>Joined ${new Date(u.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} · Last active ${fmtAgo(d.last_active)}</p>
@@ -821,8 +834,9 @@ setInterval(async()=>{try{
   if(sig()!==before){resetQ();const v=(location.hash||'#/home').split('/')[1];
     if(['home','subject','mocksetup','notes','course','dashboard'].includes(v))route();}
 }catch(e){}},20000);
-function vReset(){document.getElementById('navbar').classList.add('hidden');document.getElementById('logoutBtn').classList.add('hidden');
-  setApp(`<div class="card center"><h2>Naya password set karo</h2></div>
+function vReset(){
+  const P=appPainter();document.getElementById('navbar').classList.add('hidden');document.getElementById('logoutBtn').classList.add('hidden');
+  P(`<div class="card center"><h2>Naya password set karo</h2></div>
   <div class="card"><label>New password (6+ characters)</label><input id="fNewPass" type="password" autocomplete="new-password">
   <button class="btn primary block" id="resetBtn" type="button">Save password</button>
   <div class="notice hidden" id="resetMsg"></div></div>`);
