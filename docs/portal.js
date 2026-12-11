@@ -38,13 +38,15 @@ async function fetchProfile(){const{data}=await sb.from('profiles').select('*').
   document.getElementById('navAdmin').classList.toggle('hidden',!isAdmin());['navAdmin2','sAdminLbl'].forEach(i=>{const e=document.getElementById(i);if(e)e.classList.toggle('hidden',!isAdmin());});
   const b=document.getElementById('userBadge');
   b.innerHTML=isAdmin()?'<span class="badge warn">ADMIN</span>':(isPaid()?'<span class="badge paid">PAID</span>':(isScoped()?'<span class="badge paid">PLAN &middot; SECTIONS</span>':'<span class="badge free">FREE</span>'));}
-async function fetchSubjects(){if(S.subjects&&S.cfgDone)return;
-  if(!S._subjP)S._subjP=Promise.all([sb.from('subjects').select('*').order('sort'),sb.from('app_config').select('*')]).then(([a,b])=>{S.subjects=a.data||[];(b.data||[]).forEach(r=>{try{S.config[r.key]=JSON.parse(r.value)}catch(e){S.config[r.key]=r.value}});S.cfgDone=true;S._subjP=null;}).catch(e=>{S._subjP=null;throw e;});
-  await S._subjP;}
+async function fetchSubjects(){if(S.subjects)return S.subjects;
+  if(!S._subjP){const a=sb.from('subjects').select('*').order('sort'),b=sb.from('app_config').select('*');
+    S._subjP=a.then(r=>{if(r.error)throw r.error;S.subjects=r.data||[];S._subjP=null;return S.subjects;}).catch(e=>{S._subjP=null;throw e;});
+    b.then(r=>{(r.data||[]).forEach(x=>{try{S.config[x.key]=JSON.parse(x.value)}catch(e){S.config[x.key]=x.value}});S.cfgDone=true;}).catch(()=>{});}
+  return await S._subjP;}
 let qprom={},qgen=0;
-function resetQ(){S.qcache={};qprom={};S.good=null;qgen++;}
+function resetQ(){S.qcache={};qprom={};S.good=null;S.ccache={};S.ccP={};qgen++;}
 async function pageAll(make,keyOf,opts){
-  const page=(opts&&opts.page)||500,maxPages=(opts&&opts.maxPages)||400;
+  const page=(opts&&opts.page)||1000,maxPages=(opts&&opts.maxPages)||400;
   const out=[],seen=new Set();let from=0,total=null;
   for(let n=0;;n++){
     if(n>=maxPages)throw new Error('paging guard');
@@ -76,6 +78,11 @@ async function fetchQuestionCounts(slug){if(S.qcache[slug])return S.qcache[slug]
   const g=qgen,uid=curUid();
   const rows=await pageAll((a,b,c)=>sb.from('questions').select('id,source',c?{count:'exact'}:undefined).eq('subject_slug',slug).order('id').range(a,b),x=>x.id);
   if(g!==qgen||curUid()!==uid)throw new Error(STALE);return rows;}
+async function fetchCount(slug){
+  if(S.ccache&&S.ccache[slug]!=null)return S.ccache[slug];
+  S.ccP=S.ccP||{};if(S.ccP[slug])return S.ccP[slug];
+  const p=sb.from('questions').select('id',{count:'exact',head:true}).eq('subject_slug',slug).then(r=>{if(r.error)throw r.error;const n=r.count||0;(S.ccache=S.ccache||{})[slug]=n;delete S.ccP[slug];return n;}).catch(e=>{delete S.ccP[slug];throw e;});
+  S.ccP[slug]=p;return p;}
 async function fetchAttemptsLite(){const g=qgen,uid=curUid();
   try{const rows=await pageAll((a,b,c)=>sb.from('attempts').select('question_id,subject_slug,correct,created_at',c?{count:'exact'}:undefined).eq('user_id',uid).order('question_id').range(a,b),x=>x.question_id);
     if(g!==qgen||curUid()!==uid)throw new Error(STALE);goodS().lite={uid,rows};return rows;}
@@ -100,7 +107,8 @@ async function importLegacy(){if(localStorage.getItem('portal_imported_v1'))retu
 function nav(active){document.getElementById('navbar').classList.remove('hidden');
   document.body.classList.add('authed');document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('on',a.dataset.nav===active));
   document.getElementById('logoutBtn').classList.remove('hidden');}
-function setApp(html){app.innerHTML=html;}
+let paintHash='';
+function setApp(html){if(paintHash!==location.hash)return;app.innerHTML=html;}
 function renumberNotes(list){const groups={};
   list.forEach(n=>{if(n.kind!=='chapter')return;const g=n.subject_slug||'law';(groups[g]=groups[g]||[]).push(n);});
   Object.values(groups).forEach(gn=>{gn.sort((a,b)=>(a.sort||0)-(b.sort||0));gn.forEach((n,i)=>{n.dtitle=String(n.title||'').replace(/^Ch\s*\d+[A-Z]?\s*-\s*/,'Ch '+(i+1)+' - ');});});}
@@ -180,7 +188,8 @@ const IC={
  list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'};
 const svg=(k,c)=>`<svg class="ic ${c||''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 const tier=p=>p>=90?['Mastered','t-good','g']:p>=80?['Proficient','t-acc','']:p>=70?['Needs Review','t-mid','m']:['Action Required','t-bad','r'];
-async function loadStats(){const _g=qgen,_uid=curUid();const _r=await _loadStats();if(_g===qgen&&curUid()===_uid)goodS().stats={uid:_uid,v:_r};return _r;}
+async function loadStats(){const _g=qgen,_uid=curUid();const c=goodS().stats;if(c&&c.uid===_uid&&c.t&&Date.now()-c.t<30000)return c.v;
+  const _r=await _loadStats();if(_g===qgen&&curUid()===_uid)goodS().stats={uid:_uid,v:_r,t:Date.now()};return _r;}
 function lastStats(){const x=goodS().stats;return x&&x.uid===curUid()?x.v:null;}
 async function _loadStats(){
   const mP=sb.from('mock_attempts').select('id,subject_slug,score,total,completed_at,status').eq('user_id',S.session.user.id).eq('status','completed').order('completed_at',{ascending:false}).limit(20);
@@ -231,12 +240,18 @@ async function vCourse(id){nav('home');await fetchSubjects();const c=COURSES.fin
   setApp(`<div class="crumb"><a href="#/home">Dashboard</a> &rsaquo; Courses &rsaquo; ${esc(c.name)}</div><h1 class="h1 sm">${esc(c.name)}</h1>
   <div>${subs.map(s=>{const p=(st.per||{})[s.slug];const full=hasFull(s.slug);return `<a class="srow" style="text-decoration:none;color:inherit" href="#/subject/${s.slug}"><span class="itile t-acc">${svg('file')}</span><div class="nm"><b>${esc(s.name)}</b><span class="sub">${p?p.n+' solved &middot; '+Math.round(100*p.c/p.n)+'% accuracy':(full?'Full bank':'Free preview: '+s.free_question_count+' Q')}</span></div><span class="tpill ${full?'t-acc':'t-good'}">${full?'FULL':'FREE PREVIEW'}</span><span class="go">&rsaquo;</span></a>`;}).join('')}</div>
   <a class="btn block mt" href="#/notes">Study Notes</a><a class="btn block mt" href="#/home">Back to dashboard</a>`);}
-async function vHome(){nav('home');await fetchSubjects();
+async function vHome(){nav('home');
   const paid=isPaid();
   const note=localStorage.getItem('portal_import_note');if(note)localStorage.removeItem('portal_import_note');
   const omP=sb.from('mock_attempts').select('id,subject_slug,started_at,state,config').eq('user_id',S.session.user.id).eq('status','in_progress').order('started_at',{ascending:false}).limit(1);
-  let st;try{st=await loadStats();}catch(e){st=lastStats()||{atts:[],per:{},totalA:0,totalC:0,acc:null,streak:0,mocks:[],last:null,avg:null,failed:true};}
-  const{data:openMocks}=await omP;
+  const statsP=loadStats().then(v=>({v})).catch(()=>null);
+  const annP=Promise.all([
+      sb.from('announcements').select('id,title,body,pinned,created_at').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(4),
+      sb.from('doubts').select('id,status,reply,replied_at,created_at').eq('user_id',S.session.user.id).order('created_at',{ascending:false}).limit(20)]).then(([a,b])=>({anns:a.data||[],myD:b.data||[]})).catch(()=>({anns:[],myD:[]}));
+  await fetchSubjects();
+  const sr=await statsP;
+  let st=(sr&&sr.v)?sr.v:(lastStats()||{atts:[],per:{},totalA:0,totalC:0,acc:null,streak:0,mocks:[],last:null,avg:null,failed:true});
+  const {data:openMocks}=await omP;
   const nm=((S.profile&&S.profile.display_name)||'').trim().split(/\s+/)[0];
   const lastSubj=st.last&&(S.subjects||[]).find(s=>s.slug===st.last.subject_slug);
   const om=openMocks&&openMocks[0];
@@ -245,15 +260,13 @@ async function vHome(){nav('home');await fetchSubjects();
     resume=`<div class="pillbtn">RESUME PAUSED MOCK</div><h2 class="rtitle">${esc(subjName(om.subject_slug))}</h2><p class="rsub">Mock chalu hai - wahin se aage badho.</p><div class="rbar"><span>Mock Progress</span><b>${tot?Math.round(100*ans/tot):0}%</b></div><div class="pbar"><i style="width:${tot?Math.round(100*ans/tot):0}%"></i></div><div class="rfoot"><span class="rmeta">${svg('check','g')} ${ans} of ${tot} answered</span><a class="btn primary" href="#/mockrun/${om.id}">Resume Mock ${svg('arrow')}</a></div>`;}
   else if(lastSubj){const n=(st.per[lastSubj.slug]||{}).n||0;const full=hasFull(lastSubj.slug);
     let avail=(S.qcache[lastSubj.slug]||[]).length||(full?0:(lastSubj.free_question_count||0));
-    if(full&&!avail){try{avail=(await fetchQuestionCounts(lastSubj.slug)).length;}catch(e){if(isStale(e)){route();return;}avail=0;}}
+    if(full&&!avail){try{avail=await fetchCount(lastSubj.slug);}catch(e){if(isStale(e)){route();return;}avail=0;}}
     avail=Math.max(n,avail||n);
     resume=`<div class="pillbtn">RESUME LAST PRACTICE</div><span class="rtime">${svg('clock')} ${fmtAgo(st.last.created_at)}</span><h2 class="rtitle">${esc(lastSubj.name)}</h2><p class="rsub">${n} questions solved in this subject.</p><div class="rbar"><span>Subject Progress</span><b>${avail?Math.round(100*n/avail):0}%</b></div><div class="pbar"><i style="width:${avail?Math.min(100,Math.round(100*n/avail)):0}%"></i></div><div class="rfoot"><span class="rmeta">${svg('check','g')} ${n} of ${avail||'-'} questions done</span><a class="btn primary" href="#/subject/${lastSubj.slug}">Continue Learning ${svg('arrow')}</a></div>`;}
   else{const f=(S.subjects||[])[0];
     resume=`<div class="pillbtn">START HERE</div><h2 class="rtitle">${f?esc(f.name):'Pehla subject chuno'}</h2><p class="rsub">Pehla sawal solve karke apni journey shuru karo.</p><div class="rfoot"><span class="rmeta">${svg('book','g')} ${(S.subjects||[]).length} subjects available</span>${f?`<a class="btn primary" href="#/subject/${f.slug}">Start Learning ${svg('arrow')}</a>`:''}</div>`;}
   let annHtml='';
-  try{const[{data:anns},{data:myD}]=await Promise.all([
-      sb.from('announcements').select('id,title,body,pinned,created_at').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(4),
-      sb.from('doubts').select('id,status,reply,replied_at,created_at').eq('user_id',S.session.user.id).order('created_at',{ascending:false}).limit(20)]);
+  try{const{anns,myD}=await annP;
     const seen=Number(localStorage.getItem('th_doubt_seen')||0);
     const newReplies=(myD||[]).filter(d=>d.reply&&new Date(d.replied_at||d.created_at).getTime()>seen).length;
     const openN=(myD||[]).filter(d=>d.status!=='answered'&&!d.reply).length;
@@ -329,7 +342,7 @@ async function vPractice(slug,initSrc){nav('home');
     if(q){document.querySelectorAll('.opt').forEach(b=>b.onclick=async()=>{const i=Number(b.dataset.i);
       const row={user_id:S.session.user.id,question_id:q.id,subject_slug:slug,chosen:i,correct:i===q.answer,mode:'practice'};
       amap[q.id]={...row};window.__keepScroll=1;render();
-      sb.from('attempts').upsert(row,{onConflict:'user_id,question_id'}).then(r=>{if(r.error)console.warn(r.error)});});
+      sb.from('attempts').upsert(row,{onConflict:'user_id,question_id'}).then(r=>{if(r.error){console.warn(r.error);return;}const g=goodS();if(g.stats)g.stats.t=0;if(g.lite)g.lite=null;});});
     document.getElementById('prevB').onclick=()=>{if(idx>0){idx--;render();}};
     document.getElementById('nextB').onclick=()=>{if(idx<list.length-1){idx++;render();}};}}
   render();}
@@ -773,7 +786,7 @@ async function vAdmin(openId){nav('admin');
   if(openId){detailId=openId;renderDetail();}else render();
 }
 
-async function route(){const h=location.hash||'#/home';
+async function route(){const h=location.hash||'#/home';paintHash=h;
   if(h.indexOf('type=recovery')>=0){S.recovery=true;vReset();return;}
   const{data}=await sb.auth.getSession();S.session=data.session;
   if(S.recovery){vReset();return;}
