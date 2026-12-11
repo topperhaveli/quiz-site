@@ -256,7 +256,8 @@ async function vHome(){
   const initW=initP?initP.catch(()=>{}):Promise.resolve();
   await Promise.all([fetchSubjects().catch(()=>{}),initW]);
   const paid=isPaid();
-  const sr=await statsP;
+  let sr=await statsP;
+  if(!sr){try{sr={v:await loadStats()};}catch(e){}}
   let st=(sr&&sr.v)?sr.v:(lastStats()||{atts:[],per:{},totalA:0,totalC:0,acc:null,streak:0,mocks:[],last:null,avg:null,failed:true});
   const {data:openMocks}=await omP;
   const nm=((S.profile&&S.profile.display_name)||'').trim().split(/\s+/)[0];
@@ -809,7 +810,7 @@ async function route(){const h=location.hash||'#/home';
   if(!S.session){run(vLogin);return;}
   const parts=h.split('/');const view=parts[1],arg=parts[2];
   {const fresh=Date.now()-(S.entAt||0)<20000;
-  const init=()=>withTimeout(Promise.all([(S.profile&&fresh)?0:fetchProfile(),fetchSubjects(),importLegacy(),(S.accessOk&&fresh)?0:sb.rpc('my_access').then(r=>{const a=Array.isArray(r.data)?r.data:[];if(JSON.stringify(a)!==JSON.stringify(S.access||[]))resetQ();S.access=a;S.accessOk=!r.error;}).catch(()=>{S.access=[];})]),30000,'init');
+  const init=()=>withTimeout(Promise.all([(S.profile&&fresh)?0:fetchProfile(),fetchSubjects(),importLegacy(),(S.accessOk&&fresh)?0:sb.rpc('my_access').then(r=>{const a=Array.isArray(r.data)?r.data:[];if(S.accessOk&&JSON.stringify(a)!==JSON.stringify(S.access||[]))resetQ();S.access=a;S.accessOk=!r.error;}).catch(()=>{S.access=[];})]),30000,'init');
   if(view==='home'||!view){initP=init().then(()=>{if(!fresh)S.entAt=Date.now();}).catch(e=>{console.warn(e);});return run(vHome);}
   try{await init();
   }catch(e){console.warn(e);setApp('<div class="card center"><h3>Load nahi hua</h3><p class="muted">Network ya server slow hai. Dobara try karo.</p><button class="btn primary block" type="button" onclick="location.reload()">Retry</button></div>');return;}
