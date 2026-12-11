@@ -196,14 +196,14 @@ async function loadStats(){const _g=qgen,_uid=curUid();const c=goodS().stats;if(
   const _r=await _loadStats();if(_g===qgen&&curUid()===_uid)goodS().stats={uid:_uid,v:_r,t:Date.now()};return _r;}
 function lastStats(){const x=goodS().stats;return x&&x.uid===curUid()?x.v:null;}
 async function _loadStats(){
-  const mP=sb.from('mock_attempts').select('id,subject_slug,score,total,completed_at,status').eq('user_id',S.session.user.id).eq('status','completed').order('completed_at',{ascending:false}).limit(20);
+  const mP=sb.from('mock_attempts').select('id,subject_slug,score,total,completed_at,status').eq('user_id',S.session.user.id).eq('status','completed').order('completed_at',{ascending:false}).limit(20).then(r=>r.data||[]);
   const atts=await fetchAttemptsLite();
   const per={};atts.forEach(a=>{per[a.subject_slug]=per[a.subject_slug]||{n:0,c:0};per[a.subject_slug].n++;if(a.correct)per[a.subject_slug].c++;});
   const totalA=atts.length,totalC=atts.filter(a=>a.correct).length;
   const days=[...new Set(atts.map(a=>(a.created_at||'').slice(0,10)))];
   let streak=0;const today=new Date();for(let i=0;;i++){const d=new Date(today.getTime()-i*86400000).toISOString().slice(0,10);
     if(days.includes(d)){streak++;}else if(i===0){continue;}else break;}
-  const{data:mocks}=await mP;
+  const mocks=await mP;
   const last=[...atts].filter(a=>a.created_at).sort((x,y)=>(y.created_at>x.created_at?1:-1))[0];
   const ms=(mocks||[]).filter(m=>m.total);
   const avg=ms.length?Math.round(ms.reduce((a,m)=>a+100*m.score/m.total,0)/ms.length):null;
@@ -248,7 +248,7 @@ async function vCourse(id){
 async function vHome(){
   const P=appPainter();nav('home');
   const note=localStorage.getItem('portal_import_note');if(note)localStorage.removeItem('portal_import_note');
-  const omP=sb.from('mock_attempts').select('id,subject_slug,started_at,state,config').eq('user_id',S.session.user.id).eq('status','in_progress').order('started_at',{ascending:false}).limit(1);
+  const omP=sb.from('mock_attempts').select('id,subject_slug,started_at,state,config').eq('user_id',S.session.user.id).eq('status','in_progress').order('started_at',{ascending:false}).limit(1).then(r=>({data:r.data||[]}));
   const statsP=loadStats().then(v=>({v})).catch(()=>null);
   const annP=Promise.all([
       sb.from('announcements').select('id,title,body,pinned,created_at').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(4),
