@@ -247,14 +247,15 @@ async function vCourse(id){
   <a class="btn block mt" href="#/notes">Study Notes</a><a class="btn block mt" href="#/home">Back to dashboard</a>`);}
 async function vHome(){
   const P=appPainter();nav('home');
-  const paid=isPaid();
   const note=localStorage.getItem('portal_import_note');if(note)localStorage.removeItem('portal_import_note');
   const omP=sb.from('mock_attempts').select('id,subject_slug,started_at,state,config').eq('user_id',S.session.user.id).eq('status','in_progress').order('started_at',{ascending:false}).limit(1);
   const statsP=loadStats().then(v=>({v})).catch(()=>null);
   const annP=Promise.all([
       sb.from('announcements').select('id,title,body,pinned,created_at').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(4),
       sb.from('doubts').select('id,status,reply,replied_at,created_at').eq('user_id',S.session.user.id).order('created_at',{ascending:false}).limit(20)]).then(([a,b])=>({anns:a.data||[],myD:b.data||[]})).catch(()=>({anns:[],myD:[]}));
-  await fetchSubjects();
+  const initW=initP?initP.catch(()=>{}):Promise.resolve();
+  await Promise.all([fetchSubjects().catch(()=>{}),initW]);
+  const paid=isPaid();
   const sr=await statsP;
   let st=(sr&&sr.v)?sr.v:(lastStats()||{atts:[],per:{},totalA:0,totalC:0,acc:null,streak:0,mocks:[],last:null,avg:null,failed:true});
   const {data:openMocks}=await omP;
@@ -800,16 +801,19 @@ async function vAdmin(openId){
   if(openId){detailId=openId;renderDetail();}else render();
 }
 
+let initP=null;
 async function route(){const h=location.hash||'#/home';
   if(h.indexOf('type=recovery')>=0){S.recovery=true;run(vReset);return;}
   const{data}=await sb.auth.getSession();S.session=data.session;
   if(S.recovery){run(vReset);return;}
   if(!S.session){run(vLogin);return;}
+  const parts=h.split('/');const view=parts[1],arg=parts[2];
   {const fresh=Date.now()-(S.entAt||0)<20000;
-  try{await withTimeout(Promise.all([(S.profile&&fresh)?0:fetchProfile(),fetchSubjects(),importLegacy(),(S.accessOk&&fresh)?0:sb.rpc('my_access').then(r=>{const a=Array.isArray(r.data)?r.data:[];if(JSON.stringify(a)!==JSON.stringify(S.access||[]))resetQ();S.access=a;S.accessOk=!r.error;}).catch(()=>{S.access=[];})]),30000,'init');
+  const init=()=>withTimeout(Promise.all([(S.profile&&fresh)?0:fetchProfile(),fetchSubjects(),importLegacy(),(S.accessOk&&fresh)?0:sb.rpc('my_access').then(r=>{const a=Array.isArray(r.data)?r.data:[];if(JSON.stringify(a)!==JSON.stringify(S.access||[]))resetQ();S.access=a;S.accessOk=!r.error;}).catch(()=>{S.access=[];})]),30000,'init');
+  if(view==='home'||!view){initP=init().then(()=>{if(!fresh)S.entAt=Date.now();}).catch(e=>{console.warn(e);});return run(vHome);}
+  try{await init();
   }catch(e){console.warn(e);setApp('<div class="card center"><h3>Load nahi hua</h3><p class="muted">Network ya server slow hai. Dobara try karo.</p><button class="btn primary block" type="button" onclick="location.reload()">Retry</button></div>');return;}
   if(!fresh)S.entAt=Date.now();}
-  const parts=h.split('/');const view=parts[1],arg=parts[2];
   if(view==='home')return run(vHome);
   if(view==='subject')return run(vSubject,arg);
   if(view==='practice')return run(vPractice,arg,parts[3]);
