@@ -107,9 +107,9 @@ async function importLegacy(){if(localStorage.getItem('portal_imported_v1'))retu
 function nav(active){document.getElementById('navbar').classList.remove('hidden');
   document.body.classList.add('authed');document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('on',a.dataset.nav===active));
   document.getElementById('logoutBtn').classList.remove('hidden');}
-let paintHash='';
-const curHash=()=>location.hash||'#/home';
-function setApp(html){if(paintHash!==curHash())return;app.innerHTML=html;}
+let navSeq=0,appTok=0;
+function setApp(html){if(appTok!==navSeq)return;app.innerHTML=html;}
+const run=(fn,...a)=>{appTok=++navSeq;return fn(...a);};
 function renumberNotes(list){const groups={};
   list.forEach(n=>{if(n.kind!=='chapter')return;const g=n.subject_slug||'law';(groups[g]=groups[g]||[]).push(n);});
   Object.values(groups).forEach(gn=>{gn.sort((a,b)=>(a.sort||0)-(b.sort||0));gn.forEach((n,i)=>{n.dtitle=String(n.title||'').replace(/^Ch\s*\d+[A-Z]?\s*-\s*/,'Ch '+(i+1)+' - ');});});}
@@ -787,28 +787,28 @@ async function vAdmin(openId){nav('admin');
   if(openId){detailId=openId;renderDetail();}else render();
 }
 
-async function route(){const h=location.hash||'#/home';paintHash=h;
-  if(h.indexOf('type=recovery')>=0){S.recovery=true;vReset();return;}
+async function route(){const h=location.hash||'#/home';
+  if(h.indexOf('type=recovery')>=0){S.recovery=true;run(vReset);return;}
   const{data}=await sb.auth.getSession();S.session=data.session;
-  if(S.recovery){vReset();return;}
-  if(!S.session){vLogin();return;}
+  if(S.recovery){run(vReset);return;}
+  if(!S.session){run(vLogin);return;}
   {const fresh=Date.now()-(S.entAt||0)<20000;
   try{await withTimeout(Promise.all([(S.profile&&fresh)?0:fetchProfile(),fetchSubjects(),importLegacy(),(S.accessOk&&fresh)?0:sb.rpc('my_access').then(r=>{const a=Array.isArray(r.data)?r.data:[];if(JSON.stringify(a)!==JSON.stringify(S.access||[]))resetQ();S.access=a;S.accessOk=!r.error;}).catch(()=>{S.access=[];})]),30000,'init');
   }catch(e){console.warn(e);setApp('<div class="card center"><h3>Load nahi hua</h3><p class="muted">Network ya server slow hai. Dobara try karo.</p><button class="btn primary block" type="button" onclick="location.reload()">Retry</button></div>');return;}
   if(!fresh)S.entAt=Date.now();}
   const parts=h.split('/');const view=parts[1],arg=parts[2];
-  if(view==='home')return vHome();
-  if(view==='subject')return vSubject(arg);
-  if(view==='practice')return vPractice(arg,parts[3]);
-  if(view==='mocksetup')return vMockSetup(arg);
-  if(view==='mockrun')return vMockRun(arg);
-  if(view==='mockreview')return vMockReview(arg);
-  if(view==='notes')return vNotes(arg);
-  if(view==='doubts')return vDoubts();
-  if(view==='course')return vCourse(arg);
-  if(view==='dashboard')return vDashboard();
-  if(view==='admin')return vAdmin(arg==='student'?parts[3]:null);
-  return vHome();}
+  if(view==='home')return run(vHome);
+  if(view==='subject')return run(vSubject,arg);
+  if(view==='practice')return run(vPractice,arg,parts[3]);
+  if(view==='mocksetup')return run(vMockSetup,arg);
+  if(view==='mockrun')return run(vMockRun,arg);
+  if(view==='mockreview')return run(vMockReview,arg);
+  if(view==='notes')return run(vNotes,arg);
+  if(view==='doubts')return run(vDoubts);
+  if(view==='course')return run(vCourse,arg);
+  if(view==='dashboard')return run(vDashboard);
+  if(view==='admin')return run(vAdmin,arg==='student'?parts[3]:null);
+  return run(vHome);}
 document.getElementById('logoutBtn').onclick=async()=>{await sb.auth.signOut();S.profile=null;resetQ();S.access=null;S.accessOk=false;S.notes=null;S.subjects=null;location.hash='#/login';route();};
 window.addEventListener('hashchange',route);
 setInterval(async()=>{try{
