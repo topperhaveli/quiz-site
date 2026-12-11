@@ -108,7 +108,8 @@ function nav(active){document.getElementById('navbar').classList.remove('hidden'
   document.body.classList.add('authed');document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('on',a.dataset.nav===active));
   document.getElementById('logoutBtn').classList.remove('hidden');}
 let paintHash='';
-function setApp(html){if(paintHash!==location.hash)return;app.innerHTML=html;}
+const curHash=()=>location.hash||'#/home';
+function setApp(html){if(paintHash!==curHash())return;app.innerHTML=html;}
 function renumberNotes(list){const groups={};
   list.forEach(n=>{if(n.kind!=='chapter')return;const g=n.subject_slug||'law';(groups[g]=groups[g]||[]).push(n);});
   Object.values(groups).forEach(gn=>{gn.sort((a,b)=>(a.sort||0)-(b.sort||0));gn.forEach((n,i)=>{n.dtitle=String(n.title||'').replace(/^Ch\s*\d+[A-Z]?\s*-\s*/,'Ch '+(i+1)+' - ');});});}
